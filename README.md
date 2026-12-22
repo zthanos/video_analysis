@@ -149,6 +149,20 @@ uv run evaluate.py out/test --all --no-llm              # μόνο κανόνε�
 Η ρακέτα και η μπάλα δεν ανιχνεύονται ακόμα: η «επαφή» είναι η κορυφή ταχύτητας του καρπού.
 Τα 30 fps είναι οριακά για γρήγορα χτυπήματα. Με 60 ή 120 fps η επαφή βγαίνει πολύ ακριβέστερα.
 
+## Υπηρεσία για άλλες εφαρμογές
+
+Το `serve.py` τρέχει την ανάλυση για λογαριασμό άλλης εφαρμογής, μία τη φορά, και γράφει `result.json` και stop καρέ.
+Η συμφωνία (κλήσεις, φάκελοι, πεδία) είναι στο [CONTRACT.md](CONTRACT.md).
+
+```bash
+cp .env.example .env                  # μία φορά: συμπλήρωσε MEDIA_ROOT και VIDEO_ANALYSIS_KEY
+uv run --env-file .env serve.py       # http://127.0.0.1:8010
+curl http://127.0.0.1:8010/health
+```
+
+- Αν η άλλη εφαρμογή τρέχει σε Docker: `--host 172.17.0.1`. Τη βλέπουν τα containers, όχι το υπόλοιπο δίκτυο.
+- `--no-llm` για κείμενα μόνο από κανόνες, `--ollama URL` για Ollama σε άλλη διεύθυνση.
+
 ## Δοκιμές
 
 ```bash
@@ -168,4 +182,6 @@ vscrab/export.py    CSV / JSON
 vscrab/report.py    metadata και πίνακες ανά χτύπημα για LLM
 vscrab/coach.py     κανόνες, κλήση Ollama, ομαδοποίηση με βαθμό
 evaluate.py         CLI αξιολόγησης
+vscrab/result.py    result.json για άλλες εφαρμογές
+serve.py            υπηρεσία HTTP με ουρά (βλ. CONTRACT.md)
 ```
