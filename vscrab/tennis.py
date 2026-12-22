@@ -130,14 +130,29 @@ def refine_contact(K, objects, peak, fps, hand="right", before_s=0.4,
     return int(best[1]), best[2]
 
 
+def guard_contact(sr, contact, fps, back_s=0.4, min_elbow=90.0):
+    """Keep a wrist-speed contact out of the follow-through.
+
+    With small, blurry players the wrist-speed peak sometimes lands in the
+    follow-through, where the arm is folded over the shoulder (elbow angle
+    far below 90°) and the pose is often unreliable. In that case take the
+    fastest earlier frame (within back_s) with an open arm instead."""
+    el, v = sr["elbow"], np.nan_to_num(sr["wrist_speed"], nan=0.0)
+    if np.isfinite(el[contact]) and el[contact] >= min_elbow:
+        return contact
+    lo = max(0, contact - int(back_s * fps))
+    cand = [f for f in range(lo, contact) if np.isfinite(el[f]) and el[f] >= min_elbow]
+    return max(cand, key=lambda f: v[f]) if cand else contact
+
+
 def classify(K, start, peak, impact, hand="right", fps=30.0):
     """Rule-based stroke type, built to survive side and diagonal views.
 
     - serve_overhead: racket wrist clearly above the head at contact.
-    - forehand / backhand: mainly from the hands at the end of the backswing.
-      In a backhand (one- or two-handed) the free hand is still on the racket,
-      so the wrists are close; in a forehand the free hand is out in front,
-      away from the racket hand. The side of the body the racket hand is on
+    - forehand / backhand: mainly from the hands during the preparation.
+      In a backhand (one- or two-handed) the free hand stays on the racket,
+      so the wrists stay close; in a forehand the free hand leaves the racket
+      and goes out in front, away from the racket hand. The side of the body the racket hand is on
       (along the hip axis) is added only as far as the hips are visible apart
       (side-on, the hip axis collapses and its sign is unreliable).
     Returns (type, confidence, two_handed).
@@ -158,9 +173,13 @@ def classify(K, start, peak, impact, hand="right", fps=30.0):
     if np.isfinite(above) and above > 0.15:
         return "serve_overhead", float(min(1.0, 0.5 + above)), two_handed
 
-    g = gap[max(start, b - 3):b + 1]
-    gap_b = np.nanmedian(g) if np.isfinite(g).any() else np.nan
-    hands = float(np.clip((gap_b - 0.6) / 0.3, -1, 1)) if np.isfinite(gap_b) else 0.0
+    # Widest hand gap during the preparation (0.6 s to 0.15 s before
+    # contact): in a forehand the free hand leaves the racket and points
+    # forward at some point; in a backhand it stays on the racket until the
+    # forward swing (one-handed) or throughout (two-handed).
+    g = gap[max(start, impact - int(0.6 * fps)):max(start + 1, impact - int(0.15 * fps))]
+    gap_b = np.nanmax(g) if np.isfinite(g).any() else np.nan
+    hands = float(np.clip((gap_b - 0.7) / 0.3, -1, 1)) if np.isfinite(gap_b) else 0.0
     lat = _lateral(K, b, wd[b], dom, other) if np.isfinite(wd[b]).all() else np.nan
     hip_ratio = (np.linalg.norm(sg.P(K, f"{dom}_hip")[b] - sg.P(K, f"{other}_hip")[b])
                  / torso[b])
@@ -258,6 +277,10 @@ def analyze(K, fps, hand="right", min_speed=6.0, min_gap_s=1.0,
     strokes = []
     for n, (s0, peak, _) in enumerate(windows):
         contact, src = refine_contact(K, objects, peak, fps, hand)
+        if src == "wrist_speed":
+            guarded = guard_contact(sr, contact, fps)
+            if guarded != contact:  # the peak was in the follow-through
+                contact = peak = guarded
         s = max(0, contact - int(pre_s * fps))
         e = min(T - 1, contact + int(post_s * fps))
         kind, conf, two = classify(K, s, peak, contact, hand, fps)

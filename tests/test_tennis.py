@@ -52,9 +52,13 @@ def synthetic_player(T=330):
     swing(135, np.array([200., 330.]), np.array([430., 320.]))  # backhand
     swing(225, np.array([330., 230.]), np.array([365., 110.]))  # serve
     K[:, IDX["right_wrist"]] = w
-    # one-handed backhand: the free hand stays on the racket throat during
-    # the backswing and lets go as the forward swing starts
-    K[135:150, IDX["left_wrist"]] = w[135:150] + np.array([12.0, 8.0])
+    # ready position: the free hand rests on the racket throat
+    K[:, IDX["left_wrist"]] = w + np.array([12.0, 8.0])
+    # forehand: the free hand leaves the racket and points forward
+    K[45:70, IDX["left_wrist"]] = (250.0, 330.0)
+    # one-handed backhand: the free hand stays on the racket during the
+    # backswing and lets go as the forward swing starts
+    K[150:175, IDX["left_wrist"]] = (280.0, 390.0)
     S = np.ones((T, NUM))
     return K, S
 
