@@ -52,6 +52,9 @@ def synthetic_player(T=330):
     swing(135, np.array([200., 330.]), np.array([430., 320.]))  # backhand
     swing(225, np.array([330., 230.]), np.array([365., 110.]))  # serve
     K[:, IDX["right_wrist"]] = w
+    # one-handed backhand: the free hand stays on the racket throat during
+    # the backswing and lets go as the forward swing starts
+    K[135:150, IDX["left_wrist"]] = w[135:150] + np.array([12.0, 8.0])
     S = np.ones((T, NUM))
     return K, S
 
@@ -74,6 +77,25 @@ def test_detect_and_classify():
     Km = Km[:, perm]
     strokes_l, _ = tennis.analyze(signals.clean(Km, S), FPS, hand="left")
     assert [s.type for s in strokes_l] == types
+
+
+def test_contact_from_ball_and_racket():
+    K, S = synthetic_player()
+    Kc = signals.clean(K, S)
+    T = len(K)
+    objects = [{"balls": [], "rackets": []} for _ in range(T)]
+    # a leaf-like false ball far away all the time, the real ball reaching
+    # the racket 3 frames before the wrist-speed peak of the forehand (63)
+    for f in range(T):
+        objects[f]["balls"].append([600.0, 580.0, 0.2])
+    for f in range(52, 66):
+        objects[f]["balls"].append([320.0 + 15 * abs(60 - f) + 2, 320.0, 0.5])
+        objects[f]["rackets"].append([300.0, 300.0, 340.0, 340.0, 0.4])
+    strokes, _ = tennis.analyze(Kc, FPS, hand="right", objects=objects)
+    s = strokes[0]
+    assert s.contact_source == "ball+racket"
+    assert s.impact_frame == 60
+    assert [x.contact_source for x in strokes[1:]] == ["wrist_speed", "wrist_speed"]
 
 
 def test_gaps_are_filled():
@@ -103,5 +125,6 @@ def test_report_files(tmp_path):
 
 if __name__ == "__main__":
     test_detect_and_classify()
+    test_contact_from_ball_and_racket()
     test_gaps_are_filled()
     print("ok")
