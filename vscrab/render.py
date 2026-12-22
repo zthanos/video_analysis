@@ -44,7 +44,8 @@ def _crop(img, box, scale=1.6):
     return img[y1:y2, x1:x2]
 
 
-def render(info, K, boxes, strokes, out_dir, clips=True, full=True):
+def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
+           objects=None):
     """Write annotated.mp4 (whole video), clips/stroke_XX_type.mp4 and key
     frames clips/stroke_XX_type_{backswing,impact,finish}.jpg."""
     from .report import stroke_name
@@ -65,10 +66,16 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True):
             s = by_frame.get(i)
             color = COLORS.get(s.type, COLORS["unknown"]) if s else (0, 255, 255)
             draw_pose(frame, K[i], boxes[i], color)
+            if objects is not None and i < len(objects):
+                for x1, y1, x2, y2, _ in objects[i]["rackets"]:
+                    cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)),
+                                  (255, 0, 255), 1)
+                for bx, by, _ in objects[i]["balls"]:
+                    cv2.circle(frame, (int(bx), int(by)), 9, (0, 255, 255), 2)
             if s:
                 tag = f"#{s.index} {s.type}" + (" (2H)" if s.two_handed else "")
                 if i == s.impact_frame:
-                    tag += "  IMPACT"
+                    tag += f"  CONTACT ({s.contact_source})"
                 _label(frame, tag, color)
                 _label(frame, f"elbow {s.elbow_angle_impact:.0f}  knee min "
                        f"{s.min_knee_angle_prep:.0f}  sep "

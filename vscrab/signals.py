@@ -99,6 +99,19 @@ def line_angle(a, b):
     return np.degrees(np.arctan2(d[..., 1], d[..., 0]))
 
 
+def wrap90(x):
+    """Wrap to [-90, 90): the difference between two *undirected* lines.
+    Body lines (shoulders, hips) seen side-on can flip direction by 180° in 2D
+    when the left/right points swap sides in the image, so they must be
+    compared as lines, not as arrows."""
+    return (x + 90.0) % 180.0 - 90.0
+
+
+def unwrap_lines(deg):
+    """Unwrap an undirected-line angle series (period 180°)."""
+    return np.degrees(np.unwrap(np.radians(deg) * 2.0)) / 2.0
+
+
 def wrap180(x):
     return (x + 180.0) % 360.0 - 180.0
 

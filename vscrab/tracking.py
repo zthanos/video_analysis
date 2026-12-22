@@ -16,36 +16,53 @@ def default_device() -> str:
         return "cpu"
 
 
+BALL, RACKET = 32, 38  # COCO classes "sports ball", "tennis racket"
+
+
 def track_people(path, model_name="yolo11m.pt", device=None, conf=0.3,
-                 imgsz=960, progress=None):
+                 imgsz=1280, obj_conf=0.1, progress=None):
     """Run detection+tracking over the whole video.
 
-    Returns a list (one entry per frame) of dicts {track_id: [x1,y1,x2,y2,score]}.
-    Detections without a track id get negative ids so they can still be used
-    for re-association.
+    Returns (per_frame, objects):
+      per_frame: one dict per frame {track_id: [x1,y1,x2,y2,score]} for people
+        (detections without a track id get negative ids so they can still be
+        used for re-association);
+      objects: one dict per frame {"balls": [[cx,cy,score],...],
+        "rackets": [[x1,y1,x2,y2,score],...]}.
+    Balls are small, so they use a lower confidence (obj_conf) and a larger
+    input size than a people-only detector would need.
     """
     from ultralytics import YOLO
 
     model = YOLO(model_name)
     device = device or default_device()
-    per_frame = []
+    per_frame, objects = [], []
     for i, frame in video.frames(path):
-        res = model.track(frame, persist=True, classes=[0], conf=conf,
-                          imgsz=imgsz, device=device, verbose=False,
-                          tracker="bytetrack.yaml")[0]
-        boxes = {}
+        res = model.track(frame, persist=True, classes=[0, BALL, RACKET],
+                          conf=min(conf, obj_conf), imgsz=imgsz, device=device,
+                          verbose=False, tracker="bytetrack.yaml")[0]
+        boxes, balls, rackets = {}, [], []
         if res.boxes is not None and len(res.boxes):
             xyxy = res.boxes.xyxy.cpu().numpy()
             scores = res.boxes.conf.cpu().numpy()
+            cls = res.boxes.cls.cpu().numpy().astype(int)
             ids = (res.boxes.id.cpu().numpy().astype(int)
                    if res.boxes.id is not None else None)
             for k in range(len(xyxy)):
-                tid = int(ids[k]) if ids is not None else -(k + 1)
-                boxes[tid] = [*map(float, xyxy[k]), float(scores[k])]
+                x1, y1, x2, y2 = map(float, xyxy[k])
+                sc = float(scores[k])
+                if cls[k] == 0 and sc >= conf:
+                    tid = int(ids[k]) if ids is not None else -(k + 1)
+                    boxes[tid] = [x1, y1, x2, y2, sc]
+                elif cls[k] == BALL:
+                    balls.append([(x1 + x2) / 2, (y1 + y2) / 2, sc])
+                elif cls[k] == RACKET:
+                    rackets.append([x1, y1, x2, y2, sc])
         per_frame.append(boxes)
+        objects.append({"balls": balls, "rackets": rackets})
         if progress:
             progress(i)
-    return per_frame
+    return per_frame, objects
 
 
 def _area(b):

@@ -44,9 +44,11 @@ SERIES = [("wrist_speed", "wrist_speed", 1), ("elbow", "elbow_deg", 0),
 CONTEXT = ("All values come from 2D pose (RTMPose, 26 keypoints) on a single "
            "camera, so angles are measured in the image plane and depend on "
            "the camera view. Distances are in torso lengths (mid-shoulder to "
-           "mid-hip) so they do not depend on zoom. Contact is estimated as "
-           "the peak of racket-hand wrist speed; the ball and racket are not "
-           "detected.")
+           "mid-hip) so they do not depend on zoom. Contact is the frame where "
+           "the detected ball is closest to the racket (or racket hand); "
+           "when the ball is not seen it falls back to the peak of "
+           "racket-hand wrist speed. Shoulder-hip separation is between "
+           "undirected lines, 0-90 degrees.")
 
 
 def _num(v, nd=1):
@@ -117,7 +119,7 @@ def stroke_markdown(rec, type_means):
         + (" (two-handed)" if s["two_handed"] else ""),
         "",
         f"- Player: {c['hand']}-handed. Video: `{c['video']}`, {c['fps']:g} fps.",
-        f"- Contact at {s['impact_s']} s (frame {s['impact_frame']}). "
+        f"- Contact at {s['impact_s']} s (frame {s['impact_frame']}, from {s['contact_source']}). "
         f"Stroke type confidence: {s['type_confidence']} (rule-based).",
         f"- Clip: `{rec['clip']}`. Key frames: "
         + ", ".join(f"`{v}`" for v in rec["keyframes"].values()) + ".",
