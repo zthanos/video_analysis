@@ -15,7 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from vscrab import export, render, report, signals, tennis, tracking, video
+from vscrab import (export, reliability, render, report, signals, tennis,
+                    tracking, video)
 
 
 def progress_printer(total, label):
@@ -43,6 +44,8 @@ def main(argv=None):
     ap.add_argument("--out", default="out")
     ap.add_argument("--det-model", default="yolo11m.pt",
                     help="Ultralytics person detector, e.g. yolo11m.pt, yolo26m.pt")
+    ap.add_argument("--imgsz", type=int, default=1280,
+                    help="detector input size (larger finds the ball better)")
     ap.add_argument("--device", default=None,
                     help="detector device: 0 (GPU, ROCm/CUDA) or cpu; auto by default")
     ap.add_argument("--pose-mode", choices=["lightweight", "balanced", "performance"],
@@ -68,13 +71,18 @@ def main(argv=None):
 
     # 1. detection + tracking
     trk_cache = out / "tracking.npz"
-    if trk_cache.exists() and not a.redo:
-        per_frame = list(np.load(trk_cache, allow_pickle=True)["per_frame"])
+    cached_trk = np.load(trk_cache, allow_pickle=True) if trk_cache.exists() and not a.redo else None
+    if cached_trk is not None and "objects" in cached_trk.files:
+        per_frame = list(cached_trk["per_frame"])
+        objects = list(cached_trk["objects"])
     else:
-        per_frame = tracking.track_people(
-            a.video, a.det_model, a.device,
+        if cached_trk is not None:
+            print("tracking cache has no ball/racket detections: running detection again")
+        per_frame, objects = tracking.track_people(
+            a.video, a.det_model, a.device, imgsz=a.imgsz,
             progress=progress_printer(info.frames, "tracking"))
-        np.savez_compressed(trk_cache, per_frame=np.array(per_frame, dtype=object))
+        np.savez_compressed(trk_cache, per_frame=np.array(per_frame, dtype=object),
+                            objects=np.array(objects, dtype=object))
     target = a.track_id if a.track_id is not None else tracking.choose_target(per_frame)
     if target is None:
         sys.exit("no person found in the video")
@@ -96,12 +104,13 @@ def main(argv=None):
 
     # 3. analysis
     K = signals.clean(K_raw, S)
-    strokes, series = tennis.analyze(K, info.fps, a.hand, a.min_speed, a.min_gap)
+    strokes, series = tennis.analyze(K, info.fps, a.hand, a.min_speed, a.min_gap,
+                                     objects=objects)
     print(f"strokes found: {len(strokes)}")
     for s in strokes:
         print(f"  #{s.index:02d} {s.impact_s:7.2f}s  {s.type:15s} "
               f"elbow {s.elbow_angle_impact:5.0f}  knee-min {s.min_knee_angle_prep:5.0f}  "
-              f"sep {s.shoulder_hip_separation_max:5.0f}")
+              f"sep {s.shoulder_hip_separation_max:5.0f}  contact: {s.contact_source}")
 
     # 4. outputs
     export.write_strokes_csv(out / "strokes.csv", strokes)
@@ -123,9 +132,10 @@ def main(argv=None):
     })
     report.write(out, strokes, series, {
         "video": info.path.name, "fps": info.fps, "hand": a.hand,
-        "sport": a.sport})
+        "sport": a.sport},
+        reliability.Assessor(K_raw, S, K, series, info.fps, a.hand))
     if not (a.no_video and a.no_clips):
-        render.render(info, K, boxes, strokes, out, clips=not a.no_clips,
+        render.render(info, K, boxes, strokes, out, objects=objects, clips=not a.no_clips,
                       full=not a.no_video)
     print(f"done: {out}")
 

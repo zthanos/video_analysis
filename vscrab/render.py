@@ -44,7 +44,8 @@ def _crop(img, box, scale=1.6):
     return img[y1:y2, x1:x2]
 
 
-def render(info, K, boxes, strokes, out_dir, clips=True, full=True):
+def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
+           objects=None):
     """Write annotated.mp4 (whole video), clips/stroke_XX_type.mp4 and key
     frames clips/stroke_XX_type_{backswing,impact,finish}.jpg."""
     from .report import stroke_name
@@ -52,7 +53,7 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True):
     for s in strokes:
         for kind, f in (("backswing", s.backswing_frame),
                         ("impact", s.impact_frame), ("finish", s.end_frame)):
-            keyframes[f] = (s, kind)
+            keyframes.setdefault(f, []).append((s, kind))
     by_frame = {}
     for s in strokes:
         for f in range(s.start_frame, s.end_frame + 1):
@@ -65,21 +66,27 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True):
             s = by_frame.get(i)
             color = COLORS.get(s.type, COLORS["unknown"]) if s else (0, 255, 255)
             draw_pose(frame, K[i], boxes[i], color)
+            if objects is not None and i < len(objects):
+                for x1, y1, x2, y2, _ in objects[i]["rackets"]:
+                    cv2.rectangle(frame, (int(x1), int(y1)), (int(x2), int(y2)),
+                                  (255, 0, 255), 1)
+                for bx, by, _ in objects[i]["balls"]:
+                    cv2.circle(frame, (int(bx), int(by)), 9, (0, 255, 255), 2)
+            # key frames are cropped before any text is drawn on the picture
+            for ks, kind in keyframes.get(i, []) if clips else []:
+                (out_dir / "clips").mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"),
+                            _crop(frame, boxes[i]))
             if s:
                 tag = f"#{s.index} {s.type}" + (" (2H)" if s.two_handed else "")
                 if i == s.impact_frame:
-                    tag += "  IMPACT"
+                    tag += f"  CONTACT ({s.contact_source})"
                 _label(frame, tag, color)
                 _label(frame, f"elbow {s.elbow_angle_impact:.0f}  knee min "
                        f"{s.min_knee_angle_prep:.0f}  sep "
                        f"{s.shoulder_hip_separation_max:.0f}", color, 72)
             if full_w:
                 full_w.write(frame)
-            if clips and i in keyframes:
-                ks, kind = keyframes[i]
-                (out_dir / "clips").mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"),
-                            _crop(frame, boxes[i]))
             if clips:
                 if s is not clip_of:
                     if clip_w:
