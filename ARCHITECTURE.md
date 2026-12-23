@@ -36,7 +36,10 @@ flowchart LR
 
 | αρχείο | ευθύνη | κύριες συναρτήσεις |
 |---|---|---|
-| `analyze.py` | CLI και ενορχήστρωση σταδίων, cache, εκτυπώσεις | `main()` |
+| `analyze.py` | CLI με όλες τις ρυθμίσεις | `main()` |
+| `vscrab/pipeline.py` | ενορχήστρωση σταδίων, cache | `run` |
+| `vscrab/api.py`, `vscrab/cli.py` | σημείο εισόδου για άλλες εφαρμογές (`CONTRACT.md`) | `analyze_video`, `video-scrabber` |
+| `vscrab/models.py` | φάκελος και λήψη μοντέλων | `models_dir`, `fetch` |
 | `vscrab/video.py` | ανάγνωση και εγγραφή βίντεο (OpenCV) | `probe`, `frames`, `writer` |
 | `vscrab/tracking.py` | ανίχνευση ατόμων, tracking, επιλογή αθλητή | `track_people`, `choose_target`, `target_boxes`, `iou` |
 | `vscrab/pose.py` | top-down 2D pose στο box του αθλητή | `PoseEstimator`, `estimate` |
@@ -150,8 +153,8 @@ start ──preparation──> backswing_frame ──forward_swing──> impact
 
 | αρχείο | περιεχόμενο | ακυρώνεται |
 |---|---|---|
-| `out/<v>/tracking.npz` | boxes όλων των tracks ανά καρέ | με `--redo` |
-| `out/<v>/pose.npz` | `K`, `S`, `target` | με `--redo` ή όταν αλλάξει ο αθλητής (`--track-id`) |
+| `out/<v>/tracking.npz` | boxes όλων των tracks ανά καρέ | με `--redo`, ή όταν αλλάξει το περιεχόμενο του βίντεο, η έκδοση, το `--det-model` ή το `--imgsz` |
+| `out/<v>/pose.npz` | `K`, `S` | όπως το tracking, και όταν αλλάξει ο αθλητής (`--track-id`) ή το `--pose-mode` |
 
 Όλα τα επόμενα στάδια είναι ντετερμινιστικά. Η αλλαγή των `--min-speed`, `--min-gap` ή `--hand` ξαναγράφει τα αποτελέσματα
 σε δευτερόλεπτα.
@@ -176,7 +179,7 @@ start ──preparation──> backswing_frame ──forward_swing──> impact
 
 | επόμενο βήμα | πού μπαίνει |
 |---|---|
-| **Τρέξιμο** (cadence, χρόνος επαφής, γόνατο στην επαφή, overstride, κλίση κορμού, ταλάντωση) | νέο `vscrab/running.py` με `analyze()`, `summarize()`, και επιλογή `--sport running` στο `analyze.py` |
+| **Τρέξιμο** (cadence, χρόνος επαφής, γόνατο στην επαφή, overstride, κλίση κορμού, ταλάντωση) | νέο `vscrab/running.py` με `analyze()`, `summarize()`, και επιλογή του αθλήματος στο `pipeline.run` |
 | **Μετωπική λήψη** | στο `tennis.series`, περιστροφή από το `shoulder_width` (arccos του λόγου ως προς το μέγιστο) |
 | **3D pose** | `rtmlib.RTMPose3d` ως εναλλακτικό backend στο `pose.py`, με 3D γωνίες στο `signals.py` |
 | **Χρονοσήμανση ρίψεων από το ρομπότ** | παράμετρος με τους χρόνους ρίψης στο `detect_strokes`, με ένα παράθυρο ανά ρίψη |

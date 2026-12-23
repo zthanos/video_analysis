@@ -1,10 +1,12 @@
 """Person detection + tracking (Ultralytics YOLO + ByteTrack) and selection
 of the athlete to analyse."""
+import os
 from collections import defaultdict
 
 import numpy as np
 
 from . import video
+from .models import fetch
 
 
 def default_device() -> str:
@@ -19,8 +21,21 @@ def default_device() -> str:
 BALL, RACKET = 32, 38  # COCO classes "sports ball", "tennis racket"
 
 
+def _weights(model, models=None):
+    """A bare name such as yolo11m.pt lives in the models folder; anything
+    with a folder in it is a path."""
+    if os.path.dirname(model):
+        return str(model)
+
+    def download(tmp):
+        from ultralytics.utils.downloads import attempt_download_asset
+        return attempt_download_asset(tmp / model)
+    return str(fetch(models, model, download))
+
+
 def track_people(path, model_name="yolo11m.pt", device=None, conf=0.3,
-                 imgsz=1280, obj_conf=0.1, progress=None):
+                 imgsz=1280, obj_conf=0.1, progress=None,
+                 models=None):
     """Run detection+tracking over the whole video.
 
     Returns (per_frame, objects):
@@ -34,7 +49,7 @@ def track_people(path, model_name="yolo11m.pt", device=None, conf=0.3,
     """
     from ultralytics import YOLO
 
-    model = YOLO(model_name)
+    model = YOLO(_weights(model_name, models))
     device = device or default_device()
     per_frame, objects = [], []
     for i, frame in video.frames(path):

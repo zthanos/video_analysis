@@ -2,15 +2,16 @@
 
 Data only: strokes, times, key frames, measurements and how reliable each one
 is. No texts and no ratings; readers build those from the codes. Built from
-the files analyze.py writes, so those can change freely as long as this module
+the files pipeline.run writes, so those can change freely as long as this module
 still produces the same shape. New optional fields or codes bump the minor
 SCHEMA_VERSION; a change that breaks readers bumps the major one. When the way
 a metric or its reliability is computed changes, bump __version__ so readers
 do not compare unlike values; a new definition needs a new key.
 See CONTRACT.md.
 """
+import hashlib
 import json
-import shutil
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,8 +35,12 @@ def _images(rec, clips, images_dir, seconds):
     for role, phase in ROLES.items():
         src = clips / rec["keyframes"][role]
         if src.exists():
-            shutil.copyfile(src, images_dir / src.name)
-            out.append({"role": role, "file": f"images/{src.name}",
+            data = src.read_bytes()
+            name = f"{src.stem}_{hashlib.sha256(data).hexdigest()[:8]}.jpg"
+            tmp = images_dir / (name + ".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, images_dir / name)
+            out.append({"role": role, "file": f"images/{name}",
                         "time_s": seconds(rec["phases"][phase]["frame"])})
     return out
 
@@ -71,7 +76,7 @@ def stroke_files(work_dir):
 def build(work_dir, images_dir, size):
     """Return the result dict and copy the key frames into images_dir.
 
-    work_dir is an analysis folder written by analyze.py.
+    work_dir is an analysis folder written by pipeline.run.
     size is the video's (width, height) as displayed.
     """
     work_dir, images_dir = Path(work_dir), Path(images_dir)
