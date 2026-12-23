@@ -163,7 +163,7 @@ curl http://127.0.0.1:8010/health
 ```
 
 - Αν η άλλη εφαρμογή τρέχει σε Docker: `--host 172.17.0.1`. Τη βλέπουν τα containers, όχι το υπόλοιπο δίκτυο.
-- `--no-llm` για κείμενα μόνο από κανόνες, `--ollama URL` για Ollama σε άλλη διεύθυνση.
+- Δίνει μόνο δεδομένα και αξιοπιστία ανά μέτρηση. Κείμενα και βαθμούς δεν γράφει: το `evaluate.py` μένει ξεχωριστό εργαλείο για το terminal.
 
 ## Δοκιμές
 
@@ -184,6 +184,7 @@ vscrab/export.py    CSV / JSON
 vscrab/report.py    metadata και πίνακες ανά χτύπημα για LLM
 vscrab/coach.py     κανόνες, κλήση Ollama, ομαδοποίηση με βαθμό
 evaluate.py         CLI αξιολόγησης
+vscrab/reliability.py  αξιοπιστία ανά μέτρηση
 vscrab/result.py    result.json για άλλες εφαρμογές
 serve.py            υπηρεσία HTTP με ουρά (βλ. CONTRACT.md)
 ```

@@ -43,6 +43,7 @@ flowchart LR
 | `vscrab/keypoints.py` | διάταξη Halpe26 (26 σημεία) και σκελετός | `NAMES`, `IDX`, `SKELETON`, `side` |
 | `vscrab/signals.py` | φιλτράρισμα, γέμισμα κενών, γεωμετρία | `clean`, `torso_length`, `angle`, `line_angle`, `speed` |
 | `vscrab/tennis.py` | λογική τένις | `detect_strokes`, `backswing_frame`, `classify`, `series`, `stroke_metrics`, `phase`, `analyze`, `summarize` |
+| `vscrab/reliability.py` | αξιοπιστία 0–1 και κωδικοί ανά μέτρηση (τύπος στο `CONTRACT.md`) | `Assessor.assess` |
 | `vscrab/report.py` | metadata και πίνακες για LLM | `write`, `stroke_record`, `stroke_markdown`, `session_markdown` |
 | `vscrab/render.py` | overlay σκελετού, clips, key frames | `render`, `draw_pose` |
 | `vscrab/coach.py` | σημαίες κανόνων, κλήση Ollama με JSON schema, βαθμός, ομαδοποίηση | `rule_flags`, `rule_rating`, `ask_ollama`, `grouping_markdown` |

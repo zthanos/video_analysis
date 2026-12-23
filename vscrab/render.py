@@ -53,7 +53,7 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
     for s in strokes:
         for kind, f in (("backswing", s.backswing_frame),
                         ("impact", s.impact_frame), ("finish", s.end_frame)):
-            keyframes[f] = (s, kind)
+            keyframes.setdefault(f, []).append((s, kind))
     by_frame = {}
     for s in strokes:
         for f in range(s.start_frame, s.end_frame + 1):
@@ -72,6 +72,11 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
                                   (255, 0, 255), 1)
                 for bx, by, _ in objects[i]["balls"]:
                     cv2.circle(frame, (int(bx), int(by)), 9, (0, 255, 255), 2)
+            # key frames are cropped before any text is drawn on the picture
+            for ks, kind in keyframes.get(i, []) if clips else []:
+                (out_dir / "clips").mkdir(parents=True, exist_ok=True)
+                cv2.imwrite(str(out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"),
+                            _crop(frame, boxes[i]))
             if s:
                 tag = f"#{s.index} {s.type}" + (" (2H)" if s.two_handed else "")
                 if i == s.impact_frame:
@@ -82,11 +87,6 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
                        f"{s.shoulder_hip_separation_max:.0f}", color, 72)
             if full_w:
                 full_w.write(frame)
-            if clips and i in keyframes:
-                ks, kind = keyframes[i]
-                (out_dir / "clips").mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"),
-                            _crop(frame, boxes[i]))
             if clips:
                 if s is not clip_of:
                     if clip_w:

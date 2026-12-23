@@ -15,7 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
-from vscrab import export, render, report, signals, tennis, tracking, video
+from vscrab import (export, reliability, render, report, signals, tennis,
+                    tracking, video)
 
 
 def progress_printer(total, label):
@@ -131,7 +132,8 @@ def main(argv=None):
     })
     report.write(out, strokes, series, {
         "video": info.path.name, "fps": info.fps, "hand": a.hand,
-        "sport": a.sport})
+        "sport": a.sport},
+        reliability.Assessor(K_raw, S, K, series, info.fps, a.hand))
     if not (a.no_video and a.no_clips):
         render.render(info, K, boxes, strokes, out, objects=objects, clips=not a.no_clips,
                       full=not a.no_video)

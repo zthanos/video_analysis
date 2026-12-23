@@ -35,8 +35,7 @@ JOB_TIMEOUT_S = 2 * 3600
 WORK = "_work"            # intermediate files and cache, inside the output folder
 
 # stage -> (percent at its start, percent at its end)
-STAGES = {"tracking": (0, 40), "pose": (40, 65), "rendering": (65, 75),
-          "evaluation": (75, 98)}
+STAGES = {"tracking": (0, 55), "pose": (55, 88), "rendering": (88, 98)}
 
 
 class JobError(Exception):
@@ -73,12 +72,10 @@ def parse_job(root, data):
     if not isinstance(data, dict):
         raise JobError("bad_request", "the body must be a JSON object")
     job = {"video": data.get("video"), "output": data.get("output"),
-           "sport": data.get("sport", "tennis"), "hand": data.get("hand", "right"),
-           "lang": data.get("lang", "el")}
+           "sport": data.get("sport", "tennis"), "hand": data.get("hand", "right")}
     source = inside(root, job["video"], "video")
     output = inside(root, job["output"], "output")
-    for field, allowed in (("sport", SPORTS), ("hand", ["right", "left"]),
-                           ("lang", ["el", "en"])):
+    for field, allowed in (("sport", SPORTS), ("hand", ["right", "left"])):
         if job[field] not in allowed:
             raise JobError("bad_request", f"{field} must be one of {allowed}")
     if not source.is_file():
@@ -92,10 +89,9 @@ def parse_job(root, data):
 
 
 class Worker:
-    def __init__(self, root, llm=True, ollama="http://localhost:11434",
-                 scripts=HERE):
+    def __init__(self, root, scripts=HERE):
         self.root = Path(root).resolve()
-        self.llm, self.ollama, self.scripts = llm, ollama, Path(scripts)
+        self.scripts = Path(scripts)
         self.queue = queue.Queue()
         self.active = {}             # output -> last status, queued or running
         self.lock = threading.Lock()
@@ -203,16 +199,10 @@ class Worker:
 
         self._script(job["output"], "analyze.py", str(source), "--out", str(out / WORK),
                      "--sport", job["sport"], "--hand", job["hand"], "--no-video")
-        if result.stroke_files(work):
-            self._update(job["output"], stage="evaluation",
-                         percent=STAGES["evaluation"][0])
-            args = [str(work), "--all", "--lang", job["lang"], "--host", self.ollama]
-            self._script(job["output"], "evaluate.py", *args,
-                         *([] if self.llm else ["--no-llm"]))
 
         fresh = out / "images.new"
         shutil.rmtree(fresh, ignore_errors=True)
-        res = result.build(work, fresh, job["lang"], (info.width, info.height))
+        res = result.build(work, fresh, (info.width, info.height))
         # The old result goes first: result.json never points at missing images.
         (out / "result.json").unlink(missing_ok=True)
         shutil.rmtree(out / "images", ignore_errors=True)
@@ -271,10 +261,8 @@ class Worker:
         status = self.active[output]
         if m := re.match(r"(tracking|pose): (\d+)/(\d+)", line):
             stage, part = m[1], int(m[2]) / max(1, int(m[3]))
-        elif m := re.match(r"strokes found: (\d+)", line):
-            self.strokes, stage, part = int(m[1]), "rendering", 0
-        elif status["stage"] == "evaluation" and (m := re.match(r"#(\d+) ", line)):
-            stage, part = "evaluation", int(m[1]) / max(1, self.strokes)
+        elif line.startswith("strokes found:"):
+            stage, part = "rendering", 0
         else:
             return
         lo, hi = STAGES[stage]
@@ -347,8 +335,6 @@ def main(argv=None):
                     help="address to listen on; 172.17.0.1 lets Docker containers "
                          "in without opening the service to the network")
     ap.add_argument("--port", type=int, default=8010)
-    ap.add_argument("--ollama", default="http://localhost:11434")
-    ap.add_argument("--no-llm", action="store_true", help="texts from rules only")
     a = ap.parse_args(argv)
 
     key, root = os.environ.get("VIDEO_ANALYSIS_KEY"), os.environ.get("MEDIA_ROOT")
@@ -358,7 +344,7 @@ def main(argv=None):
         sys.exit(f"MEDIA_ROOT is not a folder: {root}")
     os.umask(0o002)  # the other application shares these files through a group
 
-    worker = Worker(root, llm=not a.no_llm, ollama=a.ollama)
+    worker = Worker(root)
     server = ThreadingHTTPServer((a.host, a.port), make_handler(worker, key))
     worker.resume()
     thread = threading.Thread(target=worker.run_forever, daemon=True)

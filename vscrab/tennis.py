@@ -12,6 +12,11 @@ from scipy.signal import find_peaks
 from . import signals as sg
 from .keypoints import side
 
+PRE_S, POST_S = 0.8, 0.6   # stroke window before and after contact
+# Below these apparent widths (torso lengths) the direction of the shoulder or
+# hip line is noise: its two points almost overlap in the image.
+MIN_SHOULDER_WIDTH, MIN_HIP_WIDTH = 0.25, 0.15
+
 
 @dataclass
 class Stroke:
@@ -46,7 +51,7 @@ class Stroke:
 
 
 def detect_strokes(K, fps, hand="right", min_speed=6.0, min_gap_s=1.0,
-                   pre_s=0.8, post_s=0.6):
+                   pre_s=PRE_S, post_s=POST_S):
     """Find swings as peaks of the racket-hand wrist speed.
 
     Speed is measured in torso lengths per second so the threshold does not
@@ -217,8 +222,8 @@ def series(K, fps, hand="right"):
         # A line's direction is meaningless when its two points (almost)
         # overlap in the image, as happens side-on: mask those frames.
         "separation": np.where(
-            (np.linalg.norm(sh_d - sh_o, axis=1) / torso >= 0.25)
-            & (np.linalg.norm(hp_d - hp_o, axis=1) / torso >= 0.15),
+            (np.linalg.norm(sh_d - sh_o, axis=1) / torso >= MIN_SHOULDER_WIDTH)
+            & (np.linalg.norm(hp_d - hp_o, axis=1) / torso >= MIN_HIP_WIDTH),
             np.abs(sg.wrap90(sh_line - hp_line)), np.nan),
         "shoulder_width": np.linalg.norm(sh_d - sh_o, axis=1) / torso,
         "wrist_height": (pelvis[:, 1] - wrist[:, 1]) / torso,
@@ -245,7 +250,7 @@ def stroke_metrics(sr, start, impact, end):
     prep = slice(start, impact + 1)
     knees = np.stack([sr["knee_left"], sr["knee_right"]], axis=1)
     sh = sr["shoulder_line"][w]
-    sh = sh[np.isfinite(sh) & (sr["shoulder_width"][w] >= 0.25)]
+    sh = sh[np.isfinite(sh) & (sr["shoulder_width"][w] >= MIN_SHOULDER_WIDTH)]
     return dict(
         elbow_angle_impact=_f(sr["elbow"][impact]),
         min_knee_angle_prep=_nanmin(knees[prep]),
@@ -267,7 +272,7 @@ def phase(stroke, f):
 
 
 def analyze(K, fps, hand="right", min_speed=6.0, min_gap_s=1.0,
-            objects=None, pre_s=0.8, post_s=0.6):
+            objects=None, pre_s=PRE_S, post_s=POST_S):
     """Full tennis analysis on cleaned keypoints K (T, 26, 2).
     objects: optional per-frame ball/racket detections for the contact."""
     windows, wrist_speed = detect_strokes(K, fps, hand, min_speed, min_gap_s,

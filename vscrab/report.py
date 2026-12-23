@@ -7,6 +7,7 @@ and for the whole video:
   report.md                     context, per-type averages, one row per stroke
 """
 import json
+from dataclasses import asdict
 
 import numpy as np
 
@@ -87,11 +88,12 @@ def _md_table(header, rows):
     return "\n".join(out)
 
 
-def stroke_record(stroke, sr, fps, context):
+def stroke_record(stroke, sr, fps, context, measures=None):
     d = stroke.as_dict()
     return {
         "context": context,
         "stroke": d,
+        "measures": {k: asdict(m) for k, m in (measures or {}).items()},
         "phases": {
             "preparation": {"start_frame": stroke.start_frame,
                             "t_ms": int(round((stroke.start_frame - stroke.impact_frame) / fps * 1000))},
@@ -183,13 +185,15 @@ def _json_default(o):
     raise TypeError(type(o))
 
 
-def write(out_dir, strokes, sr, context):
-    """Write per-stroke JSON/MD into out_dir/clips and report.md."""
+def write(out_dir, strokes, sr, context, assessor=None):
+    """Write per-stroke JSON/MD into out_dir/clips and report.md.
+    assessor: optional reliability.Assessor, adds "measures" to the JSON."""
     clips = out_dir / "clips"
     clips.mkdir(parents=True, exist_ok=True)
     per_type = tennis.summarize(strokes)
     for s in strokes:
-        rec = stroke_record(s, sr, context["fps"], context)
+        rec = stroke_record(s, sr, context["fps"], context,
+                            assessor.assess(s) if assessor else None)
         name = stroke_name(s)
         (clips / f"{name}.json").write_text(
             json.dumps(rec, indent=2, ensure_ascii=False, default=_json_default))
