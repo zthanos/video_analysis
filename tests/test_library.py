@@ -229,6 +229,12 @@ def test_model_files(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
     assert models.fetch(tmp_path, "m.pt", works).read_text() == "whole"
     assert models.fetch(tmp_path, "m.pt", broken).read_text() == "whole"   # not again
+    monkeypatch.setitem(models.CHECKSUMS, "n.pt", "0" * 64)
+    with pytest.raises(RuntimeError, match="checksum"):
+        models.fetch(tmp_path, "n.pt", works)
+    assert [p.name for p in tmp_path.iterdir()] == ["m.pt"]
+    names = {url.rsplit("/", 1)[1].replace(".zip", ".onnx") for url, _ in pose.MODELS.values()}
+    assert names | {"yolo11m.pt"} <= set(models.CHECKSUMS)
 
 
 # ------------------------------------------------------------ command ----

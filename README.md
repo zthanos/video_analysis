@@ -156,7 +156,8 @@ uv run evaluate.py out/test --all --no-llm              # μόνο κανόνε�
 Άλλη εφαρμογή εγκαθιστά μια συγκεκριμένη έκδοση και την καλεί. Η συμφωνία (κλήση, αρχεία, πεδία) είναι στο
 [CONTRACT.md](CONTRACT.md), οι αλλαγές ανά έκδοση στο [CHANGELOG.md](CHANGELOG.md).
 
-Χρειάζεται Python 3.12 και Linux x86_64. Βάλε στο `pyproject.toml` του άλλου project:
+Χρειάζεται Python 3.12 και Linux x86_64. Το wheel δεν μεταφέρει τις ρυθμίσεις του ROCm: χωρίς αυτές το PyTorch έρχεται από το
+PyPI και δεν βλέπει την AMD GPU. Βάλε λοιπόν πρώτα στο `pyproject.toml` του άλλου project:
 
 ```toml
 [project]
@@ -165,20 +166,7 @@ requires-python = "==3.12.*"      # αλλιώς το uv μπορεί να δι�
 [tool.uv]
 # Τα wheels του ROCm υπάρχουν μόνο για Linux x86_64.
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
-```
 
-και μετά:
-
-```bash
-uv add "video-scrabber @ git+https://github.com/zthanos/video_analysis@v0.3.0"
-uv run video-scrabber version --json
-uv run video-scrabber analyze match.mp4 analysis/ --hand right --json
-```
-
-Το `uv` διαβάζει το index του ROCm από το `pyproject.toml` αυτού του repo. Αν όμως η εγκατάσταση γίνει από το αρχείο `.whl`,
-που δεν έχει αυτή την πληροφορία, το PyTorch θα έρθει από το PyPI χωρίς ROCm. Τότε βάλε και αυτά, πριν από το `uv add`:
-
-```toml
 [tool.uv.sources]
 torch = { index = "pytorch-rocm" }
 torchvision = { index = "pytorch-rocm" }
@@ -190,11 +178,21 @@ url = "https://download.pytorch.org/whl/rocm6.4"
 explicit = true
 ```
 
+και μετά, από τον φάκελο της έκδοσης:
+
 ```bash
-uv add torch torchvision pytorch-triton-rocm ./video_scrabber-0.3.0-py3-none-any.whl
+(cd /διαδρομή/0.3.0 && sha256sum -c SHA256SUMS)
+uv add torch torchvision pytorch-triton-rocm /διαδρομή/0.3.0/video_scrabber-0.3.0-py3-none-any.whl
+uv run video-scrabber version --json
+uv run video-scrabber analyze match.mp4 analysis/ --hand right --json
 ```
 
-Τα μοντέλα κατεβαίνουν στην πρώτη ανάλυση, στο `~/.cache/video-scrabber`. Άλλη διαδρομή: μεταβλητή
+Οι ακριβείς εκδόσεις πακέτων με τις οποίες δοκιμάστηκε κάθε έκδοση είναι στο [CHANGELOG.md](CHANGELOG.md).
+
+Γίνεται και από το tag. Τότε το `uv` διαβάζει μόνο του το index του ROCm, και φτάνουν τα `requires-python` και `environments`:
+`uv add "video-scrabber @ git+https://github.com/zthanos/video_analysis@v0.3.0"`.
+
+Τα μοντέλα κατεβαίνουν στην πρώτη ανάλυση, στο `~/.cache/video-scrabber`, με έλεγχο checksum. Άλλη διαδρομή: μεταβλητή
 `VIDEO_SCRABBER_MODELS` ή `--models-dir`.
 
 ## Δοκιμές
