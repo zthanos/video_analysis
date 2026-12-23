@@ -50,14 +50,14 @@ bash setup.sh                          # = uv sync + έλεγχος ότι το 
 Το PyTorch για ROCm έρχεται από το index `pytorch-rocm` στο `pyproject.toml`. Για νεότερη έκδοση ROCm
 άλλαξε εκεί το URL και τρέξε `uv lock --upgrade && uv sync`.
 
-Τα μοντέλα κατεβαίνουν αυτόματα την πρώτη φορά (YOLO από το GitHub των Ultralytics, RTMPose από το download.openmmlab.com).
+Τα μοντέλα κατεβαίνουν αυτόματα την πρώτη φορά στο `~/.cache/video-scrabber` (YOLO από το GitHub των Ultralytics, RTMPose από το download.openmmlab.com).
 
 ### Εναλλακτικά χωρίς uv (venv + pip)
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install torch torchvision --index-url https://download.pytorch.org/whl/rocm6.4
-pip install "ultralytics>=8.3" "rtmlib>=0.0.13" "onnxruntime>=1.20" opencv-python numpy scipy pytest yt-dlp
+pip install "ultralytics>=8.3" "rtmlib>=0.0.13" "onnxruntime>=1.20" opencv-python numpy scipy lap pytest yt-dlp
 python analyze.py test.mp4 --hand right
 ```
 
@@ -97,7 +97,7 @@ uv run yt-dlp -f "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]" \
 - `--imgsz 1280` μέγεθος εισόδου του ανιχνευτή. Μεγαλύτερο βρίσκει καλύτερα τη μπάλα, που χρησιμοποιείται για τη στιγμή της επαφής.
 - `--det-model yolo26m.pt` για νεότερο ανιχνευτή, `--pose-mode performance` για ακριβέστερη στάση.
 - `--pose-device migraphx` για RTMPose στη GPU, αν το onnxruntime σου έχει MIGraphX (προεπιλογή: CPU).
-- `--no-video --no-clips` για γρήγορη ανάλυση μόνο με αριθμούς.
+- `--no-video --no-clips` για γρήγορη ανάλυση χωρίς βίντεο (οι εικόνες των φάσεων γράφονται πάντα).
 
 ## Αξιολόγηση από LLM
 
@@ -151,19 +151,49 @@ uv run evaluate.py out/test --all --no-llm              # μόνο κανόνε�
 Η μπάλα δεν φαίνεται σε κάθε καρέ στα 30 fps. Τότε η «επαφή» είναι η κορυφή ταχύτητας του καρπού (`contact_source`).
 Τα 30 fps είναι οριακά για γρήγορα χτυπήματα. Με 60 ή 120 fps η επαφή βγαίνει πολύ ακριβέστερα.
 
-## Υπηρεσία για άλλες εφαρμογές
+## Εγκατάσταση σε άλλο project
 
-Το `serve.py` τρέχει την ανάλυση για λογαριασμό άλλης εφαρμογής, μία τη φορά, και γράφει `result.json` και stop καρέ.
-Η συμφωνία (κλήσεις, φάκελοι, πεδία) είναι στο [CONTRACT.md](CONTRACT.md).
+Άλλη εφαρμογή εγκαθιστά μια συγκεκριμένη έκδοση και την καλεί. Η συμφωνία (κλήση, αρχεία, πεδία) είναι στο
+[CONTRACT.md](CONTRACT.md), οι αλλαγές ανά έκδοση στο [CHANGELOG.md](CHANGELOG.md).
 
-```bash
-cp .env.example .env                  # μία φορά: συμπλήρωσε MEDIA_ROOT και VIDEO_ANALYSIS_KEY
-uv run --env-file .env serve.py       # http://127.0.0.1:8010
-curl http://127.0.0.1:8010/health
+Χρειάζεται Python 3.12 και Linux x86_64. Το wheel δεν μεταφέρει τις ρυθμίσεις του ROCm: χωρίς αυτές το PyTorch έρχεται από το
+PyPI και δεν βλέπει την AMD GPU. Βάλε λοιπόν πρώτα στο `pyproject.toml` του άλλου project:
+
+```toml
+[project]
+requires-python = "==3.12.*"      # αλλιώς το uv μπορεί να διαλέξει νεότερη Python
+
+[tool.uv]
+# Τα wheels του ROCm υπάρχουν μόνο για Linux x86_64.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-rocm" }
+torchvision = { index = "pytorch-rocm" }
+pytorch-triton-rocm = { index = "pytorch-rocm" }
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm6.4"
+explicit = true
 ```
 
-- Αν η άλλη εφαρμογή τρέχει σε Docker: `--host 172.17.0.1`. Τη βλέπουν τα containers, όχι το υπόλοιπο δίκτυο.
-- Δίνει μόνο δεδομένα και αξιοπιστία ανά μέτρηση. Κείμενα και βαθμούς δεν γράφει: το `evaluate.py` μένει ξεχωριστό εργαλείο για το terminal.
+και μετά, από τον φάκελο της έκδοσης:
+
+```bash
+(cd /διαδρομή/0.3.0 && sha256sum -c SHA256SUMS)
+uv add torch torchvision pytorch-triton-rocm /διαδρομή/0.3.0/video_scrabber-0.3.0-py3-none-any.whl
+uv run video-scrabber version --json
+uv run video-scrabber analyze match.mp4 analysis/ --hand right --json
+```
+
+Οι ακριβείς εκδόσεις πακέτων με τις οποίες δοκιμάστηκε κάθε έκδοση είναι στο [CHANGELOG.md](CHANGELOG.md).
+
+Γίνεται και από το tag. Τότε το `uv` διαβάζει μόνο του το index του ROCm, και φτάνουν τα `requires-python` και `environments`:
+`uv add "video-scrabber @ git+https://github.com/zthanos/video_analysis@v0.3.0"`.
+
+Τα μοντέλα κατεβαίνουν στην πρώτη ανάλυση, στο `~/.cache/video-scrabber`, με έλεγχο checksum. Άλλη διαδρομή: μεταβλητή
+`VIDEO_SCRABBER_MODELS` ή `--models-dir`.
 
 ## Δοκιμές
 
@@ -174,7 +204,11 @@ uv run pytest tests       # συνθετικός σκελετός, δεν χρε
 ## Δομή
 
 ```
-analyze.py          CLI
+analyze.py          CLI με όλες τις ρυθμίσεις και τα επιπλέον αρχεία
+vscrab/api.py       analyze_video: το σημείο εισόδου για άλλες εφαρμογές
+vscrab/cli.py       εντολή video-scrabber
+vscrab/pipeline.py  τα στάδια με τη σειρά, cache
+vscrab/models.py    φάκελος και λήψη μοντέλων
 vscrab/tracking.py  YOLO + ByteTrack, επιλογή αθλητή, γεφύρωμα αλλαγών id
 vscrab/pose.py      RTMPose Halpe26 (rtmlib), CPU ή MIGraphX
 vscrab/signals.py   καθάρισμα/εξομάλυνση σημείων, γωνίες, ταχύτητες
@@ -186,5 +220,4 @@ vscrab/coach.py     κανόνες, κλήση Ollama, ομαδοποίηση μ
 evaluate.py         CLI αξιολόγησης
 vscrab/reliability.py  αξιοπιστία ανά μέτρηση
 vscrab/result.py    result.json για άλλες εφαρμογές
-serve.py            υπηρεσία HTTP με ουρά (βλ. CONTRACT.md)
 ```

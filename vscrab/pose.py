@@ -2,8 +2,9 @@
 import numpy as np
 
 from .keypoints import NUM
+from .models import fetch
 
-# rtmlib's Halpe26 RTMPose checkpoints (downloaded and cached on first use).
+# rtmlib's Halpe26 RTMPose checkpoints.
 MODELS = {
     "lightweight": ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-s_simcc-body7_pt-body7-halpe26_700e-256x192-7f134165_20230605.zip", (192, 256)),
     "balanced": ("https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.zip", (192, 256)),
@@ -20,13 +21,20 @@ _PROVIDERS = {
 }
 
 
+def _checkpoint(url, models=None):
+    def download(tmp):
+        from rtmlib.tools.file import download_checkpoint
+        return download_checkpoint(url, dst_dir=tmp)
+    return str(fetch(models, url.rsplit("/", 1)[1].removesuffix(".zip") + ".onnx", download))
+
+
 class PoseEstimator:
     def __init__(self, mode="balanced", device="cpu", model_path=None,
-                 input_size=None):
+                 input_size=None, models=None):
         from rtmlib import RTMPose
 
         url, size = MODELS[mode]
-        self.model = RTMPose(model_path or url,
+        self.model = RTMPose(model_path or _checkpoint(url, models),
                              model_input_size=input_size or size,
                              backend="onnxruntime", device="cpu")
         if device != "cpu":

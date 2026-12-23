@@ -45,9 +45,10 @@ def _crop(img, box, scale=1.6):
 
 
 def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
-           objects=None):
-    """Write annotated.mp4 (whole video), clips/stroke_XX_type.mp4 and key
-    frames clips/stroke_XX_type_{backswing,impact,finish}.jpg."""
+           objects=None, progress=None):
+    """Write the key frames clips/stroke_XX_type_{backswing,impact,finish}.jpg
+    and, when asked, annotated.mp4 (full: the whole video) and
+    clips/stroke_XX_type.mp4 (clips)."""
     from .report import stroke_name
     keyframes = {}
     for s in strokes:
@@ -63,6 +64,10 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
     clip_w, clip_of = None, None
     try:
         for i, frame in video.frames(info.path, end=len(K)):
+            if progress:
+                progress(i)
+            if not (full or clips or i in keyframes):
+                continue
             s = by_frame.get(i)
             color = COLORS.get(s.type, COLORS["unknown"]) if s else (0, 255, 255)
             draw_pose(frame, K[i], boxes[i], color)
@@ -73,10 +78,11 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
                 for bx, by, _ in objects[i]["balls"]:
                     cv2.circle(frame, (int(bx), int(by)), 9, (0, 255, 255), 2)
             # key frames are cropped before any text is drawn on the picture
-            for ks, kind in keyframes.get(i, []) if clips else []:
+            for ks, kind in keyframes.get(i, []):
                 (out_dir / "clips").mkdir(parents=True, exist_ok=True)
-                cv2.imwrite(str(out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"),
-                            _crop(frame, boxes[i]))
+                path = out_dir / "clips" / f"{stroke_name(ks)}_{kind}.jpg"
+                if not cv2.imwrite(str(path), _crop(frame, boxes[i])):
+                    raise OSError(f"cannot write {path}")
             if s:
                 tag = f"#{s.index} {s.type}" + (" (2H)" if s.two_handed else "")
                 if i == s.impact_frame:
