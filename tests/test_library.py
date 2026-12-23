@@ -201,6 +201,10 @@ def test_error_codes(source, output, vision, tmp_path):
         with pytest.raises(AnalysisError) as e:
             analyze_video(src, output)
         assert e.value.code == code
+    vision.people, vision.S = True, vision.S * 0.08        # a pattern taken for a person
+    with pytest.raises(AnalysisError) as e:
+        analyze_video(source, output)
+    assert e.value.code == "no_person"
     assert not (output / "result.json").exists()
     with pytest.raises(ValueError):
         analyze_video(source, output, sport="golf")

@@ -156,13 +156,29 @@ uv run evaluate.py out/test --all --no-llm              # μόνο κανόνε�
 Άλλη εφαρμογή εγκαθιστά μια συγκεκριμένη έκδοση και την καλεί. Η συμφωνία (κλήση, αρχεία, πεδία) είναι στο
 [CONTRACT.md](CONTRACT.md), οι αλλαγές ανά έκδοση στο [CHANGELOG.md](CHANGELOG.md).
 
-Το project θέλει Python 3.12 και Linux x86_64. Πριν από το `uv add`, βάλε στο δικό του `pyproject.toml`:
+Χρειάζεται Python 3.12 και Linux x86_64. Βάλε στο `pyproject.toml` του άλλου project:
 
 ```toml
+[project]
+requires-python = "==3.12.*"      # αλλιώς το uv μπορεί να διαλέξει νεότερη Python
+
 [tool.uv]
 # Τα wheels του ROCm υπάρχουν μόνο για Linux x86_64.
 environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+```
 
+και μετά:
+
+```bash
+uv add "video-scrabber @ git+https://github.com/zthanos/video_analysis@v0.3.0"
+uv run video-scrabber version --json
+uv run video-scrabber analyze match.mp4 analysis/ --hand right --json
+```
+
+Το `uv` διαβάζει το index του ROCm από το `pyproject.toml` αυτού του repo. Αν όμως η εγκατάσταση γίνει από το αρχείο `.whl`,
+που δεν έχει αυτή την πληροφορία, το PyTorch θα έρθει από το PyPI χωρίς ROCm. Τότε βάλε και αυτά, πριν από το `uv add`:
+
+```toml
 [tool.uv.sources]
 torch = { index = "pytorch-rocm" }
 torchvision = { index = "pytorch-rocm" }
@@ -174,13 +190,8 @@ url = "https://download.pytorch.org/whl/rocm6.4"
 explicit = true
 ```
 
-Το `uv` εφαρμόζει τα `sources` μόνο σε πακέτα που δηλώνει το ίδιο το project, γι' αυτό προστίθενται και τα τρία:
-
 ```bash
-uv add torch torchvision pytorch-triton-rocm \
-  "video-scrabber @ git+https://github.com/zthanos/video_analysis@v0.3.0"
-uv run video-scrabber version --json
-uv run video-scrabber analyze match.mp4 analysis/ --hand right --json
+uv add torch torchvision pytorch-triton-rocm ./video_scrabber-0.3.0-py3-none-any.whl
 ```
 
 Τα μοντέλα κατεβαίνουν στην πρώτη ανάλυση, στο `~/.cache/video-scrabber`. Άλλη διαδρομή: μεταβλητή

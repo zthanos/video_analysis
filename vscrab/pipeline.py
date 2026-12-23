@@ -9,6 +9,7 @@ import numpy as np
 
 from . import __version__, export, reliability, render, report, signals, tennis, tracking, video
 from .errors import AnalysisError
+from .keypoints import IDX
 
 log = logging.getLogger(__name__)
 
@@ -105,6 +106,10 @@ def run(source, out, *, sport="tennis", hand="right", det_model="yolo11m.pt", im
         est = PoseEstimator(pose_mode, pose_device, models=models_dir)
         K_raw, S = estimate(source, boxes, est, progress=progress("pose", len(boxes)))
         _save_cache(out / "pose.npz", key, K=K_raw, S=S)
+    # The detector sometimes sees a person in a pattern. The pose model does
+    # not: without one frame of a usable torso nothing can be measured anyway.
+    if not (S[:, [IDX[n] for n in reliability.TORSO]] >= reliability.MIN_SCORE).all(axis=1).any():
+        raise AnalysisError("no_person", "no person was found in the video")
 
     # 3. analysis
     K = signals.clean(K_raw, S)
