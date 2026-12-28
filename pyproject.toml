@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "video-scrabber"
 dynamic = ["version"]
-description = "Local sports pose analysis (v1: tennis)"
+description = "Local sports pose analysis (tennis, running)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

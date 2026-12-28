@@ -3,10 +3,14 @@
 
     python analyze.py match.mp4 --sport tennis --hand right
 
+    python analyze.py treadmill.mp4 --sport running
+
 Outputs go to out/<video name>/ : annotated.mp4, report.md, clips/ (per
 stroke: .mp4, .json metadata, .md tables for an LLM, key-frame .jpg),
 strokes.csv, keypoints.csv, summary.json and a cache (tracking.npz, pose.npz) so that
 re-running the analysis with other thresholds skips the slow steps.
+For running: annotated.mp4, report.md, running.json, key frames in clips/,
+keypoints.csv, summary.json and the same cache.
 
 Other applications use the installed package instead (see CONTRACT.md).
 """
@@ -38,10 +42,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
-    ap.add_argument("--sport", choices=["tennis"], default="tennis",
-                    help="running comes next")
+    ap.add_argument("--sport", choices=["tennis", "running"], default="tennis",
+                    help="running: on a treadmill, filmed from the side")
     ap.add_argument("--hand", choices=["right", "left"], default="right",
-                    help="player's racket hand")
+                    help="player's racket hand (tennis)")
     ap.add_argument("--out", default="out")
     ap.add_argument("--det-model", default="yolo11m.pt",
                     help="Ultralytics person detector, e.g. yolo11m.pt, yolo26m.pt")

@@ -108,7 +108,7 @@ def test_result(source, output, vision, tmp_path, monkeypatch):
     # exactly the fields of the contract: no texts, ratings or labels
     assert set(res) == {"schema_version", "module_version", "created_at", "sport",
                         "hand", "video", "events", "warnings"}
-    assert (res["schema_version"], res["module_version"]) == ("2.0", vscrab.__version__)
+    assert (res["schema_version"], res["module_version"]) == ("2.1", vscrab.__version__)
     assert res["video"] == {"fps": 30.0, "duration_s": 11.0, "width": 640, "height": 640,
                             "athlete_coverage": 1.0}
     assert res["warnings"] == [{"code": "single_camera", "value": None},
@@ -267,5 +267,5 @@ def test_command(source, output, vision, tmp_path):
 
     code, out, _ = command("version", "--json", cwd=cwd)
     assert code == 0 and out == [{"module_version": vscrab.__version__,
-                                  "schema_version": "2.0", "sports": ["tennis"]}]
+                                  "schema_version": "2.1", "sports": ["tennis", "running"]}]
     assert not list(cwd.iterdir())
