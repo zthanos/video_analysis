@@ -1,4 +1,5 @@
-"""The analysis stages in order: tracking, pose, strokes, reports, rendering."""
+"""The analysis stages in order: tracking, pose, analysis of the sport, reports,
+rendering."""
 import hashlib
 import json
 import logging
@@ -7,7 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, export, reliability, render, report, signals, tennis, tracking, video
+from . import __version__, export, reliability, render, report, running, signals, \
+    tennis, tracking, video
 from .errors import AnalysisError
 from .keypoints import IDX
 
@@ -60,7 +62,8 @@ def run(source, out, *, sport="tennis", hand="right", det_model="yolo11m.pt", im
         on_frame=None):
     """Analyse source and write all files into the folder out.
 
-    annotated: also write annotated.mp4. clips: also write one .mp4 per stroke.
+    annotated: also write annotated.mp4. clips: also write one .mp4 per stroke
+    (tennis). hand, min_speed and min_gap matter only for tennis.
     on_frame(stage, i, total) is called after every frame of a stage.
     Returns the VideoInfo.
     """
@@ -111,7 +114,24 @@ def run(source, out, *, sport="tennis", hand="right", det_model="yolo11m.pt", im
     if not (S[:, [IDX[n] for n in reliability.TORSO]] >= reliability.MIN_SCORE).all(axis=1).any():
         raise AnalysisError("no_person", "no person was found in the video")
 
-    # 3. analysis
+    # 3. analysis and outputs
+    tracks = {}
+    for b in per_frame:
+        for tid in b:
+            if tid >= 0:
+                tracks[tid] = tracks.get(tid, 0) + 1
+    summary = {
+        "video": str(info.path), "fps": info.fps, "frames": info.frames,
+        "sport": sport, "hand": hand, "athlete_track_id": target,
+        "athlete_coverage": round(coverage, 3),
+        "tracks_frames": dict(sorted(tracks.items(), key=lambda x: -x[1])[:10]),
+    }
+    models_used = {"det_model": str(det_model), "pose_mode": pose_mode}
+    if sport == "running":
+        _running(out, info, K_raw, S, boxes, summary | {"settings": models_used}, annotated,
+                 progress("rendering", len(K_raw)))
+        return info
+
     K = signals.clean(K_raw, S)
     strokes, series = tennis.analyze(K, info.fps, hand, min_speed, min_gap, objects=objects)
     log.info("strokes found: %d", len(strokes))
@@ -120,21 +140,10 @@ def run(source, out, *, sport="tennis", hand="right", det_model="yolo11m.pt", im
                  s.index, s.impact_s, s.type, s.elbow_angle_impact, s.min_knee_angle_prep,
                  s.shoulder_hip_separation_max, s.contact_source)
 
-    # 4. outputs
     export.write_strokes_csv(out / "strokes.csv", strokes)
     export.write_keypoints_csv(out / "keypoints.csv", K, S, info.fps)
-    tracks = {}
-    for b in per_frame:
-        for tid in b:
-            if tid >= 0:
-                tracks[tid] = tracks.get(tid, 0) + 1
-    export.write_json(out / "summary.json", {
-        "video": str(info.path), "fps": info.fps, "frames": info.frames,
-        "sport": sport, "hand": hand, "athlete_track_id": target,
-        "athlete_coverage": round(coverage, 3),
-        "tracks_frames": dict(sorted(tracks.items(), key=lambda x: -x[1])[:10]),
-        "settings": {"min_speed": min_speed, "min_gap": min_gap,
-                     "det_model": str(det_model), "pose_mode": pose_mode},
+    export.write_json(out / "summary.json", summary | {
+        "settings": {"min_speed": min_speed, "min_gap": min_gap, **models_used},
         "per_type": tennis.summarize(strokes),
         "strokes": [s.as_dict() for s in strokes],
     })
@@ -144,3 +153,16 @@ def run(source, out, *, sport="tennis", hand="right", det_model="yolo11m.pt", im
     render.render(info, K, boxes, strokes, out, objects=objects, clips=clips, full=annotated,
                   progress=progress("rendering", len(K)))
     return info
+
+
+def _running(out, info, K_raw, S, boxes, summary, annotated, progress):
+    run = running.analyze(K_raw, S, info.fps)
+    log.info("strides found: %s", ", ".join(f"{s} {len(v)}" for s, v in run.strides.items()))
+    for w in run.warnings:
+        log.info("  warning %s: %s", w["code"], w["value"])
+    export.write_keypoints_csv(out / "keypoints.csv", run.K, S, info.fps)
+    export.write_json(out / "running.json", run.as_dict())
+    export.write_json(out / "summary.json", summary)
+    (out / "report.md").write_text(running.markdown(run, info.path.name, info.fps),
+                                   encoding="utf-8")
+    render.render_running(info, run, boxes, out, full=annotated, progress=progress)

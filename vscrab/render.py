@@ -109,3 +109,59 @@ def render(info, K, boxes, strokes, out_dir, clips=True, full=True,
             full_w.release()
         if clip_w:
             clip_w.release()
+
+
+LEFT, RIGHT = (230, 130, 40), (60, 180, 75)      # the two legs
+LEG = ("hip", "knee", "ankle", "heel", "big_toe")
+
+
+def _posture(img, kpts, side):
+    """What the running angles are measured against: one leg, the trunk line
+    and the vertical through the hips."""
+    def line(a, b, color, width):
+        if np.isfinite([*a, *b]).all():
+            cv2.line(img, tuple(map(int, a)), tuple(map(int, b)), color, width, cv2.LINE_AA)
+    points = [kpts[IDX[f"{side}_{n}"]] for n in LEG]
+    for a, b in zip(points[:-1], points[1:]):
+        line(a, b, LEFT if side == "left" else RIGHT, 4)
+    hips = (kpts[IDX["left_hip"]] + kpts[IDX["right_hip"]]) / 2
+    neck = (kpts[IDX["left_shoulder"]] + kpts[IDX["right_shoulder"]]) / 2
+    up = 1.5 * np.linalg.norm(neck - hips)
+    line(hips, hips - (0, up), (255, 255, 255), 2)
+    line(hips, hips + (neck - hips) * 1.5, (40, 40, 230), 3)
+
+
+def render_running(info, run, boxes, out_dir, full=True, progress=None):
+    """Write the key frames clips/<event type>_{contact,midstance,toe_off}.jpg
+    and, when asked, annotated.mp4."""
+    K = run.K
+    shown = {}
+    for e in run.events:
+        for role, f in e.images.items():
+            shown.setdefault(f, []).append((e.type, role))
+    on_ground = {f: side for side in run.strides for s in run.strides[side]
+                 for f in range(s.contact, s.toe_off + 1)}
+    writer = (video.writer(out_dir / "annotated.mp4", info.fps, info.width, info.height)
+              if full else None)
+    try:
+        for i, frame in video.frames(info.path, end=len(K)):
+            if progress:
+                progress(i)
+            for kind, role in shown.get(i, []):
+                img = draw_pose(frame.copy(), K[i])
+                _posture(img, K[i], kind.split("_")[0])
+                path = out_dir / "clips" / f"{kind}_{role}.jpg"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if not cv2.imwrite(str(path), _crop(img, boxes[i])):
+                    raise OSError(f"cannot write {path}")
+            if writer:
+                draw_pose(frame, K[i])
+                side = on_ground.get(i, run.near)
+                if side:
+                    _posture(frame, K[i], side)
+                if i in on_ground:
+                    _label(frame, f"{side} foot on the ground", LEFT if side == "left" else RIGHT)
+                writer.write(frame)
+    finally:
+        if writer:
+            writer.release()

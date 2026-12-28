@@ -75,7 +75,7 @@ def main(argv=None):
     p.add_argument("source", help="the video file")
     p.add_argument("output", help="folder for result.json and images/")
     p.add_argument("--sport", choices=SPORTS, default="tennis")
-    p.add_argument("--hand", choices=HANDS, default="right", help="player's racket hand")
+    p.add_argument("--hand", choices=HANDS, default="right", help="player's racket hand (tennis only)")
     p.add_argument("--models-dir", help="folder of the model files (default: "
                    "$VIDEO_SCRABBER_MODELS or ~/.cache/video-scrabber)")
     p.add_argument("--json", action="store_true", help="one JSON object per line on stdout")

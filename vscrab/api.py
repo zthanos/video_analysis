@@ -13,7 +13,7 @@ from .errors import AnalysisError
 
 log = logging.getLogger(__name__)
 
-SPORTS = ("tennis",)
+SPORTS = ("tennis", "running")
 HANDS = ("right", "left")
 WORK = "_work"   # intermediate files and cache, inside the output folder
 
@@ -25,6 +25,7 @@ def analyze_video(source, output, sport="tennis", hand="right", on_progress=None
                   models_dir=None):
     """Analyse one video and return the Path of its result.json.
 
+    sport: tennis or running. hand: the racket hand, not used for running.
     source: the video. output: folder for images/, result.json and _work/.
     on_progress(stage, percent): stage is tracking, pose or rendering, percent
     is that of the whole analysis. models_dir: see vscrab.models.
@@ -43,8 +44,8 @@ def analyze_video(source, output, sport="tennis", hand="right", on_progress=None
     try:
         work.mkdir(parents=True, exist_ok=True)
         with _only_one(work):
-            # Stroke files are named after the stroke type, so files of an
-            # earlier run would mix with the new ones.
+            # Key frames and stroke files of an earlier run would mix with the
+            # new ones: their names depend on what was found.
             shutil.rmtree(work / "clips", ignore_errors=True)
             try:
                 info = pipeline.run(source, work, sport=sport, hand=hand,
